@@ -302,7 +302,7 @@ while IFS= read -r friend_file; do
 
   echo "[merge] Successfully wrote ${merged_file}"
 
-done < <(find "models" -type f -name 'events_friend*.root')
+done < <(find "models" -type f -name 'events_friend_*.root')
 
 
 
