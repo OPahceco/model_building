@@ -1,4 +1,5 @@
 import os
+import sys
 from coffea.nanoevents import DelphesSchema
 import numpy as np
 import numba as nb
@@ -12,6 +13,11 @@ import shutil
 from glob import glob
 from XRootD import client as xrootd_client
 import pickle
+
+def config_path():
+    config_dir = os.path.join(os.getcwd(), "configs")
+    sys.path.append(config_dir)
+    sys.path.extend([path for path in os.listdir(config_dir) if os.path.isdir(path)])
 
 DelphesSchema.mixins.update({
     "ParticleFlowCandidate": "Particle",
@@ -55,12 +61,20 @@ class DelphesSchema2(DelphesSchema):
     }
 
     def __init__(self, base_form):
+        entries = list(zip(base_form["fields"], base_form["contents"]))
+        # branches from the observables step (prefix F_) are plain jagged arrays without a "<name>_size"
+        # counter, which DelphesSchema cannot handle: set them aside here and add them back below
+        extra = [entry for entry in entries if entry[0].startswith("F_")]
         # avoid weird error when adding constituents
         # these two lists have to be kept in sync: zip, drop, unzip
-        base_form["fields"], base_form["contents"] = zip(*[entry for entry in zip(base_form["fields"], base_form["contents"]) if not "fBits" in entry[0]])
+        base_form["fields"], base_form["contents"] = zip(*[entry for entry in entries if not "fBits" in entry[0] and not entry[0].startswith("F_")])
         # enable using ak.sum on derived class
         behavior[ak.sum, "Particle"] = vec.backends.awkward.behavior[ak.sum, "Momentum4D"]
         super().__init__(base_form)
+        # add the F_ branches back as plain fields of the events
+        for field, content in extra:
+            self._form["fields"].append(field)
+            self._form["contents"].append(content)
 
 # ignore unnecessary warning
 from numba.core.errors import NumbaTypeSafetyWarning
@@ -222,7 +236,8 @@ def set_plot_style():
 EOS_REDIRECTOR = "root://cmseos.fnal.gov/"
 
 def resolve_models(pattern):
-    if "/eos" not in pattern:
+    # logical filenames (/store/...) are read from EOS via xrootd; anything else is a local path
+    if not pattern.startswith("/store"):
         return glob(pattern)
 
     directory, name_pattern = pattern.rsplit("/", 1)
@@ -231,7 +246,7 @@ def resolve_models(pattern):
     fs = xrootd_client.FileSystem(EOS_REDIRECTOR)
     status, listing = fs.dirlist(directory)
     if not status.ok:
-        raise RuntimeError(f"xrootd dirlist failed for {directory}: {status.message}")
+        raise RuntimeError(f"Couldn't read {directory} on EOS: {status.message}")
 
     matched_names = [entry.name for entry in listing.dirlist if fnmatch.fnmatch(entry.name, name_pattern)]
     if not matched_names:
@@ -242,10 +257,17 @@ def resolve_models(pattern):
     for name in matched_names:
         remote_dir = f"{directory}/{name}"
         local_dir = f"{local_base}/{name}"
-        source = f"{EOS_REDIRECTOR}{remote_dir}/Hists.pkl"
-        dest = os.path.abspath(f"{local_dir}/Hists.pkl")
-        copy_process.add_job(source, dest, mkdir=True, force=True)
-        local_dirs.append(local_dir)
+        status, model_listing = fs.dirlist(remote_dir)
+        if not status.ok:
+            raise RuntimeError(f"Couldn't read {remote_dir} on EOS: {status.message}")
+        pkl_names = [entry.name for entry in model_listing.dirlist if entry.name.endswith(".pkl")]
+        if not pkl_names:
+            raise RuntimeError(f"{remote_dir} doesn't have any .pkl files")
+        for fname in pkl_names:
+            source = f"{EOS_REDIRECTOR}{remote_dir}/{fname}"
+            dest = os.path.abspath(f"{local_dir}/{fname}")
+            copy_process.add_job(source, dest, mkdir=True, force=True)
+            local_dirs.append(local_dir)
     copy_process.prepare()
     _, results = copy_process.run()
 
