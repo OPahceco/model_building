@@ -40,7 +40,6 @@ if os.path.basename(os.getcwd()) == "scripts":
     SCRIPTS_DIR = os.getcwd()
     REPO_ROOT = os.path.abspath(os.path.join(SCRIPTS_DIR, "..", ".."))
     sys.path.insert(0, REPO_ROOT)     # so svjHelper and other root modules are found
-    sys.path.insert(0, SCRIPTS_DIR)   # so scripts/common.py wins over the root common.py
     os.chdir(REPO_ROOT)               # common.py uses relative "models/..." paths
 
 

@@ -58,9 +58,7 @@ model_building/
     │   └── condor_3086704_1_rinv-0.5.out   # sample output of a successful job
     ├── scripts/
     │   ├── add_new_DS_observables.ipynb
-    │   ├── add_new_DS_observables.py
-    │   ├── merge_trees.C
-    │   └── common.py                 # modified copy of the top-level common.py (see Notes)
+    │   └── add_new_DS_observables.py
     ├── .gitignore
     └── README.md
 ```
@@ -107,7 +105,7 @@ The main analysis notebook is:
 scripts/add_new_DS_observables.ipynb
 ```
 
-This notebook is used to develop and test the calculation of new dark sector observables. The purpose of using the notebook is to work interactively with multiple variables at the same time without having to rerun the entire full production workflow every time a change is made. Run it from inside the `scripts/` folder, so that it uses the `common.py` located there.
+This notebook is used to develop and test the calculation of new dark sector observables. The purpose of using the notebook is to work interactively with multiple variables at the same time without having to rerun the entire full production workflow every time a change is made. 
 
 Once the notebook is ready to be used in batch mode, it is converted into a Python script. From the `scripts/` folder:
 
@@ -230,7 +228,7 @@ In broad terms, `run_job.sh` does the following:
 3. Runs the requested dark-sector model configuration.
 4. Runs the observable calculation script `scripts/add_new_DS_observables.py`.
 5. The `add_new_DS_observables.py` script creates the ROOT friend tree containing the new observables.
-6. Using the `scripts/merge_trees.C` macro, it merges the main ROOT tree and the friend ROOT tree into one single tree.
+6. Using the top-level `merge_trees.C` macro (the same macro that `run_model` uses), it copies the main ROOT file and adds the friend branches to it, writing one merged file. `run_job.sh` passes the names of the branches to add (`FatJet_N2`, `FatJet_N3`, `FatJet_LundX` and `FatJet_LundY`).
 7. Saves the output files back to EOS.
 
 The file `condor/automating_jobs.jdl` is the HTCondor submission file. It controls how jobs are submitted to the cluster. Its arguments are, in order: the job tag, the model, the number of events, the random seed, and the value of `rinv`.
@@ -316,9 +314,5 @@ __pycache__/
 ```
 
 This folder should mainly contain source code, notebooks, shell scripts, and HTCondor submission files. The master configuration files live in the top-level `configs/` folder.
-
-scripts/common.py is a copy of the top-level common.py with two guards added, in fix_delphes_mass_units and init_constituents, so that collections missing from a ROOT file are skipped instead of causing an error.
-
-When Python runs a script it looks for imports in the script's own folder first, so `from common import load_sample` in `add_new_DS_observables.py` uses this modified copy and not the top-level `common.py`. Other top-level modules (for example `svjHelper`) are still found through the repository root, which `run_job.sh` adds to `PYTHONPATH`. This copy is based on the top-level `common.py` at the time of writing. If the top-level file changes in ways that this workflow needs, the changes have to be copied over.
 
 **Sample output.** The folder `examples/` contains a sample file named `condor_3086704_1_rinv-0.5.out`. This is an output file from Condor for a job submission of only 20 events, so it should not be used for analysis. It should only be used as a sample of what a successful submission looks like.

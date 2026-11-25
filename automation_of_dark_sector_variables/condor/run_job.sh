@@ -292,7 +292,7 @@ while IFS= read -r friend_file; do
     continue
   fi
 
-  root -l -b -q "${AUTO_DIR}/scripts/merge_trees.C(\"${main_file}\",\"${friend_file}\",\"${merged_file}\")"
+  root -l -b -q "merge_trees.C(\"${main_file}\",\"${friend_file}\",\"${merged_file}\",std::vector<std::string>{\"FatJet_N2\",\"FatJet_N3\",\"FatJet_LundX\",\"FatJet_LundY\"},true)"
 
   MERGE_STATUS=$?
   if [[ ${MERGE_STATUS} -ne 0 ]]; then
