@@ -53,8 +53,6 @@ model_building/
     │   ├── run_job.sh                # script that runs on the worker node
     │   └── logs/
     │       └── .gitkeep              # keeps the folder in git; Condor logs go here
-    ├── examples/
-    │   └── condor_3086704_1_rinv-0.5.out   # sample output of a successful job
     ├── .gitignore
     └── README.md
 ```
@@ -273,5 +271,3 @@ __pycache__/
 ```
 
 This folder should mainly contain source code, notebooks, shell scripts, and HTCondor submission files. The master configuration files live in the top-level `configs/` folder.
-
-**Sample output.** The folder `examples/` contains a sample file named `condor_3086704_1_rinv-0.5.out`. This is an output file from Condor for a job submission of only 20 events, so it should not be used for analysis. It should only be used as a sample of what a successful submission looks like.
