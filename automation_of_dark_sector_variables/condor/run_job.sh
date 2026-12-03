@@ -33,7 +33,6 @@ fi
 # Project name (default = model_building, but can be overridden with env PROJECT_NAME)
 PROJECT="${PROJECT_NAME:-model_building}"
 EOS_USER="${EOS_USER:?need EOS_USER (set in the .jdl environment line)}"
-AUTO_DIR="automation_of_dark_sector_variables"
 
 
 
@@ -231,82 +230,6 @@ find models -maxdepth 2 -type f -name config.py -printf '%h\n' | sort || true
 
 
 
-
-echo "[debug] show produced model config rinv"
-python3 - <<'PY'
-import glob, os
-paths = sorted(glob.glob("models/s-channel_*/config.py"))
-print("found", len(paths), "config.py")
-if paths:
-    p = paths[-1]
-    print("latest:", p)
-    txt = open(p).read()
-    for line in txt.splitlines():
-        if "rinv" in line:
-            print(line)
-PY
-
-
-
-
-
-# Make models visible to analysis
-export MB_MODELS_BASE="$(pwd)/models"  
-export MB_JOBTAG="${JOBTAG}"
-echo "[env] MB_MODELS_BASE=${MB_MODELS_BASE}"
-
-
-
-
-
-# Run the analysis file
-export PYTHONPATH="$(pwd):${PYTHONPATH:-}"
-echo "[analysis] python add_new_DS_observables.py"
-python3 "${AUTO_DIR}/scripts/add_new_DS_observables.py" 2>&1 | tee "${WORKDIR}/run_${JOBTAG}.log"
-
-
-
-
-# Add root trees merging to the automation
-echo "[merge] Looking for friend trees to merge ..."
-
-while IFS= read -r friend_file; do
-  model_dir="$(dirname "$friend_file")"
-  model_tag="$(basename "$model_dir")"
-
-  main_file="${model_dir}/events.root"
-  merged_file="${model_dir}/merged_tree_${model_tag}_${JOBTAG}.root"
-
-  echo "[merge] model_dir   = ${model_dir}"
-  echo "[merge] main_file   = ${main_file}"
-  echo "[merge] friend_file = ${friend_file}"
-  echo "[merge] merged_file = ${merged_file}"
-
-  if [[ ! -f "${main_file}" ]]; then
-    echo "[merge][warn] Missing ${main_file}; skipping this model."
-    continue
-  fi
-
-  if [[ ! -f "${friend_file}" ]]; then
-    echo "[merge][warn] Missing ${friend_file}; skipping this model."
-    continue
-  fi
-
-  root -l -b -q "merge_trees.C(\"${main_file}\",\"${friend_file}\",\"${merged_file}\",std::vector<std::string>{\"FatJet_N2\",\"FatJet_N3\",\"FatJet_LundX\",\"FatJet_LundY\"},true)"
-
-  MERGE_STATUS=$?
-  if [[ ${MERGE_STATUS} -ne 0 ]]; then
-    echo "[merge][fatal] merge_trees.C failed with status ${MERGE_STATUS}"
-    exit ${MERGE_STATUS}
-  fi
-
-  echo "[merge] Successfully wrote ${merged_file}"
-
-done < <(find "models" -type f -name 'events_friend_*.root')
-
-
-
-
 # Collect outputs and stage to EOS
 cd "${WORKDIR}"
 echo "[stage-out] collecting outputs ..."
@@ -334,8 +257,6 @@ OUTROOT_BASE="/store/user/${EOS_USER}/${PROJECT}/outputs"
 
 
 
-
-
 if [[ "${MODEL}" == "master_snowmass" || "${MODEL}" == "master_cms" ]]; then
   JOB_EOS_DIR="${OUTROOT_BASE}/j${CLUSTER}.${PROC}-${MODEL}-rinv=${RINV}"
 else
@@ -349,61 +270,17 @@ xrdfs root://cmseos.fnal.gov mkdir -p "${JOB_EOS_DIR}" || true
 
 
 
-# Stage friend ROOT files into per-model subfolders
-echo "[stage-out] friend trees by model ..."
-while IFS= read -r f; do
-  # f is something like: ${PROJECT}/models/<model_tag>/events_friend_*.root
-  model_dir="$(dirname "$f")"                                             
-  model_dirname="$(basename "$model_dir")"                                
-  model_dirname="${model_dirname//[^A-Za-z0-9._-]/-}"
-  model_eos_dir="${JOB_EOS_DIR}/${model_dirname}"
-  xrdfs root://cmseos.fnal.gov mkdir -p "${model_eos_dir}" || true
-
-  echo "  -> $(basename "$f")  -->  ${model_eos_dir}/"
-  xrdcp -f "$f" "root://cmseos.fnal.gov/${model_eos_dir}/"
-
-
-  if [[ -f "${model_dir}/events.root" ]]; then
-    echo "  -> events.root  -->  ${model_eos_dir}/"
-    xrdcp -f "${model_dir}/events.root" "root://cmseos.fnal.gov/${model_eos_dir}/"
-  else
-    alt_events="$(find "${model_dir}" -maxdepth 1 -type f \( -name 'events_*.root' -o -name 'Events.root' \) | head -n1)"
-    if [[ -n "$alt_events" ]]; then
-      echo "  -> $(basename "$alt_events")  -->  ${model_eos_dir}/"
-      xrdcp -f "$alt_events" "root://cmseos.fnal.gov/${model_eos_dir}/"
-    fi
-  fi
-  
-  
-  
-    # Stage merged ROOT files
-  shopt -s nullglob
-  for merged in "${model_dir}"/merged_tree*.root; do
-    echo "  -> $(basename "$merged")  -->  ${model_eos_dir}/"
-    xrdcp -f "$merged" "root://cmseos.fnal.gov/${model_eos_dir}/"
-  done
-  shopt -u nullglob
-  
-  
-  
-
-  # Stage model card/config files
-  for card in config.py pythia_card.txt delphes_card.txt; do
-    if [[ -f "${model_dir}/${card}" ]]; then
-      echo "  -> ${card}  -->  ${model_eos_dir}/"
-      xrdcp -f "${model_dir}/${card}" "root://cmseos.fnal.gov/${model_eos_dir}/"
-    else
-      echo "  [warn] ${card} not found in ${model_dir}"
-    fi
-  done
-done < <(find "${PROJECT}/models" -type f -name 'events_friend*.root')
-
+# Stage the whole model folder(s): events, friend, merged, Hists.pkl, cards, config, logs
+echo "[stage-out] model folders ..."
+for model_dir in "${PROJECT}"/models/*/; do
+  echo "  -> ${model_dir}  -->  ${JOB_EOS_DIR}/"
+  xrdcp -r -f "${model_dir%/}" "root://cmseos.fnal.gov/${JOB_EOS_DIR}/"
+done
 
 
 
 # Stage logs
 echo "[stage-out] logs ..."
-xrdcp -f "run_${JOBTAG}.log" "${JOB_EOS_RSE}/" 2>/dev/null || true
 shopt -s nullglob
 for g in gen_${JOBTAG}_*.log; do
   xrdcp -f "$g" "${JOB_EOS_RSE}/"

@@ -16,26 +16,25 @@ Second, it adds new observables to the generated ROOT output through a ROOT frie
 
 Together, these additions make the workflow more practical for studying the phenomenology of a mirror dark-QCD model, from automated model generation to the analysis of new dark-sector observables.
 
-The friend tree currently includes the following observables:
+The friend tree is created by the `observables` step of `run_model` (the code is in `DS_observables.py`). It is stored in the friend file `events_friend.root`, in a tree called `DelphesFriend`. The observables are calculated for the two leading jets of each of the following jet collections:
 
-```python
-jets_like = {
-    "N2":         FatJet_N2,
-    "N3":         FatJet_N3,
-    "LundX":      FatJet_LundX,
-    "LundY":      FatJet_LundY
-}
-```
+| Jet collections | Jet shape | Jet substructure |
+|---|---|---|
+| `FatJet` | `girth` | `N2` |
+| `DarkPartonJet` | `ptD` | `N3` |
+| `DarkHadronJet` | `nconst` | `e2` |
+| `DarkHadronVisibleJet` | `majoraxis` | `e3` |
+| `DarkHadronStableJet` | `minoraxis` | `C2` |
+| | `radius90` | `D2` |
+| | `radius95` | `lundMult1` |
+| | `radius99` | `lundMult2` |
+| | | `lundMult5` |
+| | | `lundMult10` |
+| | | `LundX` |
+| | | `LundY` |
 
-These variables are stored as FatJet-level branches inside a friend ROOT tree called `DelphesFriend`.
-
-The output friend file is saved with a name like:
-
-```text
-events_friend_<model_tag>_j<cluster>.<proc>.root
-```
-
-Here, `<model_tag>` refers to the full model directory name generated from the dark-sector parameters used in that run. For example, it can include the mediator mass, number of colors/flavors, dark pion mass, dark rho mass, spectrum choice, and invisible fraction. The `<cluster>` and `<proc>` values come from the HTCondor job identifiers, where `<cluster>` labels the submitted job cluster and `<proc>` labels the individual process within that cluster. In practice, `<proc>` is useful for distinguishing different jobs submitted together, such as jobs scanning over different values of a dark sector parameter. Together, these labels make the output file names unique for each submitted job.
+The branch names are `<collection>_<variable>` (for example `FatJet_N2`), and in the merged file they carry the prefix `F_`. This gives 5 collections × 20 variables = 100 branches. When a variable is not defined for a jet, it is set to -99. For example, `N2` needs at least 3 constituents and `N3` at least 4.
+The output files are saved inside a folder named after the model (`<model_tag>`), which `run_model` builds from the dark-sector parameters of that run (mediator mass, number of colors and flavors, dark pion and rho masses, spectrum choice, and so on). The friend file is `events_friend.root` and the merged file is `events_merged.root`. The HTCondor job identifiers `<cluster>` (the submitted job cluster) and `<proc>` (the individual job within it) are used in the name of the job's folder on EOS.
 
 ---
 
@@ -56,9 +55,6 @@ model_building/
     │       └── .gitkeep              # keeps the folder in git; Condor logs go here
     ├── examples/
     │   └── condor_3086704_1_rinv-0.5.out   # sample output of a successful job
-    ├── scripts/
-    │   ├── add_new_DS_observables.ipynb
-    │   └── add_new_DS_observables.py
     ├── .gitignore
     └── README.md
 ```
@@ -94,41 +90,6 @@ Before submitting, open `automating_jobs.jdl` and check:
 - **`PROJECT_NAME`** in the `environment` line must match the name of the folder you cloned the repository into (`model_building` by default).
 
 The EOS user name is taken automatically from the user who submits the jobs. Note that `pack.sh` overwrites the bundle on EOS, and every job downloads the bundle when it starts. Jobs that are already running keep the code they downloaded, but jobs still waiting in the queue will use the newest bundle. If you change the code and pack again, wait until all submitted jobs have started running, or use a different `EOS_AREA` for each version.
-
----
-
-## Main notebook
-
-The main analysis notebook is:
-
-```text
-scripts/add_new_DS_observables.ipynb
-```
-
-This notebook is used to develop and test the calculation of new dark sector observables. The purpose of using the notebook is to work interactively with multiple variables at the same time without having to rerun the entire full production workflow every time a change is made. 
-
-Once the notebook is ready to be used in batch mode, it is converted into a Python script. From the `scripts/` folder:
-
-```bash
-jupyter nbconvert --to script add_new_DS_observables.ipynb --output add_new_DS_observables
-```
-
-This creates:
-
-```text
-scripts/add_new_DS_observables.py
-```
-
-The Python script is then used by the batch workflow.
-
-
-To run the notebook interactively, start Jupyter after `source init.sh` and select the kernel that uses the `mbenv` virtual environment created by `./install.sh`. Install this kernel once with:
-
-```bash
-python3 -m ipykernel install --user --name mbenv --display-name "Python (mbenv)"
-```
-
-Then, in the notebook, choose Kernel → Change kernel → Python (mbenv). Without this step, the notebook may fail with `ModuleNotFoundError: No module named 'magiconfig'`.
 
 ---
 
@@ -225,11 +186,8 @@ In broad terms, `run_job.sh` does the following:
 
 1. Sets up the required environment.
 2. Stages in the packaged code from EOS.
-3. Runs the requested dark-sector model configuration.
-4. Runs the observable calculation script `scripts/add_new_DS_observables.py`.
-5. The `add_new_DS_observables.py` script creates the ROOT friend tree containing the new observables.
-6. Using the top-level `merge_trees.C` macro (the same macro that `run_model` uses), it copies the main ROOT file and adds the friend branches to it, writing one merged file. `run_job.sh` passes the names of the branches to add (`FatJet_N2`, `FatJet_N3`, `FatJet_LundX` and `FatJet_LundY`).
-7. Saves the output files back to EOS.
+3. Runs the requested model with `run_model --steps all`. This generates the events, runs Delphes, calculates the new observables (`DS_observables.py`, the `observables` step) into a friend ROOT file, and merges that file into one with the top-level `merge_trees.C` macro.
+4. Copies the model folder to EOS.
 
 The file `condor/automating_jobs.jdl` is the HTCondor submission file. It controls how jobs are submitted to the cluster. Its arguments are, in order: the job tag, the model, the number of events, the random seed, and the value of `rinv`.
 
@@ -263,14 +221,15 @@ In the `<model_tag>` directory, the following files can be found:
 
 ```text
 events.root
+events_friend.root
+events_merged.root
+Hists.pkl
 pythia_card.txt
 delphes_card.txt
 config.py
-events_friend_<model_tag>_j<cluster>.<proc>.root
-merged_tree_<model_tag>_j<cluster>.<proc>.root
 ```
 
-The first four files listed come directly from the model generation stage. The last two are, respectively, the friend ROOT file containing only the new observables and the merged ROOT file containing variables from both ROOT trees.
+`events.root`, `pythia_card.txt`, `delphes_card.txt` and `config.py` come from the generation stage. `events_friend.root` contains only the new observables, calculated by the `observables` step of `run_model` (code in `DS_observables.py`), and `events_merged.root` is the Delphes tree with those branches added. `Hists.pkl` holds the histograms from the `hist` step. The whole model folder is copied to EOS as it is, so any other file `run_model` writes there (event and log files, for example) is there as well.
 
 The `events.root` file contains the Delphes-level event information and the original reconstructed object kinematics. This is the main input used by the observable workflow to compute the additional FatJet variables.
 
@@ -280,9 +239,9 @@ The `pythia_card.txt` file stores the Pythia settings used during event generati
 
 The `delphes_card.txt` file stores the Delphes detector-simulation settings, including the detector response, object reconstruction, and jet definitions used to produce the final ROOT output.
 
-The `merged_tree_<model_tag>_j<cluster>.<proc>.root` file contains the original Delphes tree information together with the additional FatJet observables from the friend tree. The added observables are written with an `F_` prefix to avoid name collisions with branches already present in the original Delphes tree.
+The `events_merged.root` file contains the original Delphes tree information together with the additional FatJet observables from the friend tree. The added observables are written with an `F_` prefix to avoid name collisions with branches already present in the original Delphes tree.
 
-In the job directory (one level above `<model_tag>`), the logs of the job are also saved: `run_j<cluster>.<proc>.log` (output of the observable calculation) and `gen_j<cluster>.<proc>_*.log` (output of the event generation).
+In the job directory (one level above `<model_tag>`), the logs of the job are also saved: gen_j<cluster>.<proc>_*.log (output of the event generation).
 
 All these output files are saved to EOS and are available for later analysis.
 
