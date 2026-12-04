@@ -21,3 +21,5 @@ work_*/
 
 .root_hist
 .wget-hsts
+
+condor/scan_list.list

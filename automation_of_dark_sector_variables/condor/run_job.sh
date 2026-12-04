@@ -4,29 +4,9 @@ export PYTHONUNBUFFERED=1
 export TERM=dumb   # silence tput in non-interactive jobs (use simplest terminal)
 
 JOBTAG="${1:?need <jobtag>}"
-MODEL="${2:?need <model>: cms|snowmass|both|master_snowmass|master_cms}"
+CONFIG="${2:?need <config file>, e.g. configs/model_fcdc_mpi6.py}"
 NEV="${3:?need <events>}"
-SEED="${4:?need <seed>}"
-
-
-
-RINV="${5:-}"
-
-if [[ "${MODEL}" == "master_snowmass" && -z "${RINV}" ]]; then
-  echo "[FATAL] For MODEL=master_snowmass you must pass a 5th argument: RINV"
-  echo "        Example args: j123.0 master_snowmass 20000 100001 0.3"
-  exit 2
-fi
-
-if [[ "${MODEL}" == "master_cms" && -z "${RINV}" ]]; then
-  echo "[FATAL] For MODEL=master_cms you must pass a 5th argument: RINV"
-  echo "        Example args: j123.0 master_cms 20000 100001 0.3"
-  exit 2
-fi
-
-if [[ -n "${RINV}" ]]; then
-  export RINV
-fi
+OBJ="${4:-}"          # optional: name of the object inside the config, e.g. config.Nc3Nf3Ns1
 
 
 
@@ -39,7 +19,7 @@ EOS_USER="${EOS_USER:?need EOS_USER (set in the .jdl environment line)}"
 echo "===== NODE INFO ====="
 date; hostname
 echo "PWD: $(pwd)"  
-echo "ARGS: JOBTAG=${JOBTAG} MODEL=${MODEL} NEV=${NEV} SEED=${SEED} RINV=${RINV:-<unset>}"
+echo "ARGS: JOBTAG=${JOBTAG} CONFIG=${CONFIG} NEV=${NEV} OBJ=${OBJ:-<none>}"
 echo "ENV : PROJECT=${PROJECT} EOS_USER=${EOS_USER}"
 echo "====================="
 
@@ -67,17 +47,9 @@ ls -1
 echo "[debug] configs available:"
 ls -1 configs || true
 
-SNOW_CFG="configs/model_snowmass_cmslike.py"
-CMS_CFG="configs/model_cms.py"
-MASTER_CFG="configs/master_snowmass.py"
-MASTER_CMS_CFG="configs/master_cms.py"
-[ -f "$SNOW_CFG" ] || echo "[ERROR] Missing $SNOW_CFG in bundle!"
-[ -f "$CMS_CFG" ]   || echo "[ERROR] Missing $CMS_CFG in bundle!"
-[ -f "$MASTER_CFG" ] || echo "[ERROR] Missing $MASTER_CFG in bundle!"
-[ -f "$MASTER_CMS_CFG" ] || echo "[ERROR] Missing $MASTER_CMS_CFG in bundle!"
 
 
-
+[ -f "$CONFIG" ] || { echo "[FATAL] $CONFIG not found in the bundle; rebuild it with pack.sh."; exit 3; }
 
 
 # Comands from original notebook to set up environment
@@ -123,32 +95,6 @@ chmod +x ./run_model || true
 
 
 
-
-# Fail fast if the config needed for the chosen model is missing
-case "$MODEL" in
-  cms)
-    [ -f "$CMS_CFG" ] || { echo "[FATAL] $CMS_CFG not found inside the tarball; rebuild bundle to include it."; exit 3; }
-    ;;
-  snowmass)
-    [ -f "$SNOW_CFG" ] || { echo "[FATAL] $SNOW_CFG not found inside the tarball; rebuild bundle to include it."; exit 3; }
-    ;;
-    master_snowmass)
-    [ -f "$MASTER_CFG" ] || { echo "[FATAL] $MASTER_CFG not found inside the tarball; rebuild bundle to include it."; exit 3; }
-    ;;
-    master_cms)
-    [ -f "$MASTER_CMS_CFG" ] || { echo "[FATAL] $MASTER_CMS_CFG not found inside the tarball; rebuild bundle to include it."; exit 3; }
-    ;;
-  both)
-    for cfg in "$CMS_CFG" "$SNOW_CFG"; do
-      [ -f "$cfg" ] || { echo "[FATAL] $cfg not found inside the tarball; rebuild bundle to include it."; exit 3; }
-    done
-    ;;
-  *)
-    echo "[FATAL] MODEL must be one of: cms | snowmass | both | master_snowmass | master_cms"; exit 2
-    ;;
-esac
-
-
 # Time total time og generating events in the chosen model
 echo "[timing] Starting event generation..."
 echo ""
@@ -158,57 +104,11 @@ GEN_START=$(date +%s)
 
 
 # --- 1) Generate events ---
-case "$MODEL" in
-  cms)
-    echo "[generate] CMS model"
-    ./run_model helper -C "$CMS_CFG" \
-      --steps all --events "${NEV}" --verbose \
-      | tee "${WORKDIR}/gen_${JOBTAG}_cms.log"
-    ;;
-  snowmass)
-    echo "[generate] Snowmass CMS-like model (mrho=83.666)"
-    ./run_model helper -C "$SNOW_CFG" \
-      --steps all --events "${NEV}" --verbose \
-      --mrho=83.666 \
-      | tee "${WORKDIR}/gen_${JOBTAG}_snowmass.log"
-    ;;
-  master_snowmass)
-    echo "[generate] MASTER config (uses configs/master_snowmass.py)"
-    if [[ -z "${RINV:-}" ]]; then
-      echo "[warn] RINV not provided; master_snowmass.py will default to 0.3"
-    else
-      echo "[cfg] Using rinv=${RINV}"
-    fi
-
-    ./run_model helper -C "$MASTER_CFG" \
-      --steps all --events "${NEV}" --verbose \
-      | tee "${WORKDIR}/gen_${JOBTAG}_master.log"
-    ;;
-  master_cms)
-    echo "[generate] MASTER CMS config (uses configs/master_cms.py)"
-    if [[ -z "${RINV:-}" ]]; then
-      echo "[warn] RINV not provided; master_cms.py will default to 0.3"
-    else
-      echo "[cfg] Using rinv=${RINV}"
-    fi
-
-    ./run_model helper -C "$MASTER_CMS_CFG" \
-      --steps all --events "${NEV}" --verbose \
-      | tee "${WORKDIR}/gen_${JOBTAG}_master_cms.log"
-    ;;
-  both)
-    echo "[generate] CMS model"
-    ./run_model helper -C "$CMS_CFG" \
-      --steps all --events "${NEV}" --verbose \
-      | tee "${WORKDIR}/gen_${JOBTAG}_cms.log"
-
-    echo "[generate] Snowmass CMS-like model (mrho=83.666)"
-    ./run_model helper -C "$SNOW_CFG" \
-      --steps all --events "${NEV}" --verbose \
-      --mrho=83.666 \
-      | tee "${WORKDIR}/gen_${JOBTAG}_snowmass.log"
-    ;;
-esac
+OBJ_FLAG=()
+[[ -n "${OBJ}" ]] && OBJ_FLAG=(-O "${OBJ}")
+echo "[generate] config=${CONFIG} object=${OBJ:-<none>}"
+./run_model helper -C "${CONFIG}" "${OBJ_FLAG[@]}" \
+  --steps all --events "${NEV}" --verbose
 
 
 
@@ -256,13 +156,8 @@ fi
 OUTROOT_BASE="/store/user/${EOS_USER}/${PROJECT}/outputs"
 
 
-
-if [[ "${MODEL}" == "master_snowmass" || "${MODEL}" == "master_cms" ]]; then
-  JOB_EOS_DIR="${OUTROOT_BASE}/j${CLUSTER}.${PROC}-${MODEL}-rinv=${RINV}"
-else
-  JOB_EOS_DIR="${OUTROOT_BASE}/j${CLUSTER}.${PROC}"
-fi
-JOB_EOS_RSE="root://cmseos.fnal.gov/${JOB_EOS_DIR}"
+OBJ_TAG="${OBJ//[^A-Za-z0-9._-]/-}"
+JOB_EOS_DIR="${OUTROOT_BASE}/j${CLUSTER}.${PROC}${OBJ_TAG:+-${OBJ_TAG}}"
 
 
 # Ensure job-level directory exists on EOS
@@ -278,14 +173,6 @@ for model_dir in "${PROJECT}"/models/*/; do
 done
 
 
-
-# Stage logs
-echo "[stage-out] logs ..."
-shopt -s nullglob
-for g in gen_${JOBTAG}_*.log; do
-  xrdcp -f "$g" "${JOB_EOS_RSE}/"
-done
-shopt -u nullglob
 
 echo "Done."
 date
