@@ -74,15 +74,17 @@ cd automation_of_dark_sector_variables/condor
 # 3. Write the list of models to run (one line per model)
 python3 make_scan_list.py ../../configs/parameter_scan.py
 
-# 4. Package the repository and upload it to EOS
+# 4. Package the code and upload it to the storage (set in settings.sh)
 bash pack.sh
 
 # 5. Submit the jobs, giving the number of events per job (here 1000)
-bash submit.sh 1000
+bash submit_to_cluster.sh 1000
 
 # 6. Monitor them
 condor_q
 ```
+
+`pack.sh` uploads two bundles: the code, which is made every time, and `install/`, which is made only the first time (it takes a few minutes). If you change something in `install/`, for example by installing a new Python package, run `bash pack.sh --install` once to upload it again.
 
 To run an existing config as it is, without changing any value, give its file instead, for example ../../configs/model_fcdc_mpi6.py.
 

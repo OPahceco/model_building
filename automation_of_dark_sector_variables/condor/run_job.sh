@@ -32,8 +32,13 @@ STORAGE_URL="${STORAGE_SERVER}/${STORAGE_PATH}"
 echo "[stage-in] fetch code bundle ..."
 xrdcp -f "${STORAGE_URL}/inputs/bundle.tgz" bundle.tgz
 
+xrdcp -f "${STORAGE_URL}/inputs/install_bundle.tgz" install_bundle.tgz
+
 echo "[untar] expanding ..."
 tar xzf bundle.tgz
+
+echo "[untar] expanding install/ ..."
+tar xzf install_bundle.tgz
 
 REPO="$(tar tzf bundle.tgz | head -1 | cut -d/ -f1)"   # name of the repo folder inside the bundle
 cd "${REPO}"
