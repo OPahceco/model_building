@@ -77,8 +77,8 @@ python3 make_scan_list.py ../../configs/parameter_scan.py
 # 4. Package the repository and upload it to EOS
 bash pack.sh
 
-# 5. Submit the jobs
-condor_submit automating_jobs.jdl
+# 5. Submit the jobs, giving the number of events per job (here 1000)
+bash submit.sh 1000
 
 # 6. Monitor them
 condor_q

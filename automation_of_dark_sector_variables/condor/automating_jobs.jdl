@@ -19,7 +19,7 @@ environment = "PROJECT_NAME=model_building EOS_USER=$ENV(USER)"
 
 
 # arguments: job tag, config file, number of events, object name (the object is optional)
-arguments = j$(Cluster).$(Process) $(config) 20 $(obj)
+arguments = j$(Cluster).$(Process) $(config) $(NEV:20) $(obj)
 
 request_memory = 10GB
 request_disk   = 10GB
