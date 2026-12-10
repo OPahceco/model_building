@@ -6,12 +6,11 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE="$(dirname "${REPO_DIR}")"
 REPO="$(basename "${REPO_DIR}")"
 
-# EOS user defaults to your own username
-EOS_USER="${EOS_USER:-$USER}"
+# storage settings: STORAGE_SERVER and STORAGE_PATH
+source "$(dirname "${BASH_SOURCE[0]}")/settings.sh"
 
 TARBALL="${BASE}/${REPO}_bundle.tgz"
-EOS_DIR="/store/user/${EOS_USER}/${REPO}/inputs"
-EOS_URL="root://cmseos.fnal.gov/${EOS_DIR}"
+INPUT_DIR="${STORAGE_PATH}/inputs"
 
 echo "[pack] making ${TARBALL} from ${REPO_DIR}"
 cd "${BASE}"
@@ -30,8 +29,8 @@ tar -czf "${TARBALL}" \
   --exclude="${REPO}/automation_of_dark_sector_variables/test_downloads" \
   "${REPO}"
 
-echo "[pack] uploading to ${EOS_URL}"
-xrdfs root://cmseos.fnal.gov/ mkdir -p "${EOS_DIR}" || true
-xrdcp -f "${TARBALL}" "${EOS_URL}/${REPO}_bundle.tgz"
+echo "[pack] uploading to ${STORAGE_SERVER}/${INPUT_DIR}"
+xrdfs "${STORAGE_SERVER}" mkdir -p "${INPUT_DIR}" || true
+xrdcp -f "${TARBALL}" "${STORAGE_SERVER}/${INPUT_DIR}/bundle.tgz"
 
 echo "[pack] done."

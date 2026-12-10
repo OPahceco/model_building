@@ -6,13 +6,10 @@ export TERM=dumb   # silence tput in non-interactive jobs (use simplest terminal
 JOBTAG="${1:?need <jobtag>}"
 CONFIG="${2:?need <config file>, e.g. configs/model_fcdc_mpi6.py}"
 NEV="${3:?need <events>}"
-OBJ="${4:-}"          # optional: name of the object inside the config, e.g. config.Nc3Nf3Ns1
+STORAGE_SERVER="${4:?need <storage server>, e.g. root://cmseos.fnal.gov (see condor/settings.sh)}"
+STORAGE_PATH="${5:?need <storage path>, e.g. /store/user/<user>/model_building}"
+OBJ="${6:-}"          # optional: name of the object inside the config, e.g. config.Nc3Nf3Ns1
 
-
-
-# Project name (default = model_building, but can be overridden with env PROJECT_NAME)
-PROJECT="${PROJECT_NAME:-model_building}"
-EOS_USER="${EOS_USER:?need EOS_USER (set in the .jdl environment line)}"
 
 
 
@@ -20,7 +17,7 @@ echo "===== NODE INFO ====="
 date; hostname
 echo "PWD: $(pwd)"  
 echo "ARGS: JOBTAG=${JOBTAG} CONFIG=${CONFIG} NEV=${NEV} OBJ=${OBJ:-<none>}"
-echo "ENV : PROJECT=${PROJECT} EOS_USER=${EOS_USER}"
+echo "STORAGE: ${STORAGE_SERVER}/${STORAGE_PATH}"
 echo "====================="
 
 # Working area for this job
@@ -29,17 +26,17 @@ mkdir -p "$WORKDIR"
 cd "$WORKDIR"
 
 
-EOS_BASE_RSE="root://cmseos.fnal.gov//store/user/${EOS_USER}/${PROJECT}"
-
+STORAGE_URL="${STORAGE_SERVER}/${STORAGE_PATH}"
 
 
 echo "[stage-in] fetch code bundle ..."
-xrdcp -f "${EOS_BASE_RSE}/inputs/${PROJECT}_bundle.tgz" bundle.tgz
+xrdcp -f "${STORAGE_URL}/inputs/bundle.tgz" bundle.tgz
 
 echo "[untar] expanding ..."
 tar xzf bundle.tgz
 
-cd "${PROJECT}"
+REPO="$(tar tzf bundle.tgz | head -1 | cut -d/ -f1)"   # name of the repo folder inside the bundle
+cd "${REPO}"
 
 # [B] verify what’s in the repo + that configs exist
 echo "[debug] repo tree (top level)"
@@ -153,23 +150,21 @@ fi
 # Include the job tag and the value of the variable in the name for EOS
 
 
-OUTROOT_BASE="/store/user/${EOS_USER}/${PROJECT}/outputs"
+OUTROOT_BASE="${STORAGE_PATH}/outputs"
 
 
 OBJ_TAG="${OBJ//[^A-Za-z0-9._-]/-}"
 JOB_EOS_DIR="${OUTROOT_BASE}/j${CLUSTER}.${PROC}${OBJ_TAG:+-${OBJ_TAG}}"
 
 
-# Ensure job-level directory exists on EOS
-xrdfs root://cmseos.fnal.gov mkdir -p "${JOB_EOS_DIR}" || true
-
+xrdfs "${STORAGE_SERVER}" mkdir -p "${JOB_EOS_DIR}" || true
 
 
 # Stage the whole model folder(s): events, friend, merged, Hists.pkl, cards, config, logs
 echo "[stage-out] model folders ..."
-for model_dir in "${PROJECT}"/models/*/; do
+for model_dir in "${REPO}"/models/*/; do
   echo "  -> ${model_dir}  -->  ${JOB_EOS_DIR}/"
-  xrdcp -r -f "${model_dir%/}" "root://cmseos.fnal.gov/${JOB_EOS_DIR}/"
+  xrdcp -r -f "${model_dir%/}" "${STORAGE_SERVER}/${JOB_EOS_DIR}/"
 done
 
 

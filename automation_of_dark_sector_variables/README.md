@@ -91,7 +91,7 @@ Before submitting, check:
 - **Config file**: the models are defined as named objects of a top-level object called `config` in a config file inside the repository (see "Choosing what to run" below). The workflow does not choose any model: it runs whatever the list asks for.
 - **`scan_list.list`**: one line per job, in the form `<config file>, config.<model name>`. `make_scan_list.py` writes it from the config, so the names always match. To run only some of the models, delete the other lines.
 - **Number of events**: the third word of the `arguments` line in `automating_jobs.jdl`.
-- **`PROJECT_NAME`** in the `environment` line must match the name of the folder you cloned the repository into (`model_building` by default).
+
 ---
 
 ## Local packaging workflow
@@ -102,7 +102,7 @@ The script does not need to be edited. It finds the repository from its own loca
 
 - The repository is the folder two levels above `pack.sh`, and its name is used for the bundle name.
 - The bundle is created in the folder that contains the repository (not inside it, so it is never added to git).
-- The EOS user defaults to your user name. To use a different one: `EOS_USER=name bash pack.sh`.
+- The storage server and folder are set in `condor/settings.sh` (`STORAGE_SERVER` and `STORAGE_PATH`). By default the folder is `/store/user/<your user name>/model_building` on `root://cmseos.fnal.gov`. To use another server or folder, edit that file.
 
 The script creates a compressed tarball:
 

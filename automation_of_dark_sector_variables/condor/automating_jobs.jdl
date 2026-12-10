@@ -14,12 +14,9 @@ log    = logs/condor_$(Cluster).log
 use_x509userproxy = True
 x509userproxy     = $ENV(X509_USER_PROXY)
 
-# PROJECT_NAME must match the repo folder name; EOS_USER is taken from whoever submits
-environment = "PROJECT_NAME=model_building EOS_USER=$ENV(USER)"
 
-
-# arguments: job tag, config file, number of events, object name (the object is optional)
-arguments = j$(Cluster).$(Process) $(config) $(NEV:20) $(obj)
+# arguments: job tag, config file, number of events, storage server, storage path, object name (the object is optional)
+arguments = j$(Cluster).$(Process) $(config) $(NEV:20) $(STORAGE_SERVER) $(STORAGE_PATH) $(obj)
 
 request_memory = 10GB
 request_disk   = 10GB
