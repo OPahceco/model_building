@@ -42,7 +42,9 @@ The output files are saved inside a folder named after the model (`<model_tag>`)
 
 ```text
 model_building/
-├── configs/                          # model configs (the config you run lives here)
+├── configs/                       # model configs
+│   └── parameter_scan.py          # the file you edit to change parameter values
+├── scan_helpers.py                # scan(): builds the models of a parameter scan from any existing config
 └── automation_of_dark_sector_variables/
     ├── condor/
     │   ├── automating_jobs.jdl       # HTCondor submission file
@@ -69,8 +71,8 @@ voms-proxy-init -voms cms -valid 192:00
 # 2. Go to the condor folder
 cd automation_of_dark_sector_variables/condor
 
-# 3. Write the list of models to run (one line per named model in your config file)
-python3 make_scan_list.py ../../configs/<your_config>.py
+# 3. Write the list of models to run (one line per model)
+python3 make_scan_list.py ../../configs/parameter_scan.py
 
 # 4. Package the repository and upload it to EOS
 bash pack.sh
@@ -81,6 +83,8 @@ condor_submit automating_jobs.jdl
 # 6. Monitor them
 condor_q
 ```
+
+To run an existing config as it is, without changing any value, give its file instead, for example ../../configs/model_fcdc_mpi6.py.
 
 Before submitting, check:
 
@@ -135,20 +139,92 @@ This makes the code bundle available to the Condor jobs.
 
 This workflow does not contain or choose any model. It runs the named models of a config file, one Condor job per model. All the parameter values are defined in the config file, and nowhere else (not in the JDL and not in `run_job.sh`).
 
-A config file defines a top-level object called `config`, whose attributes are the named models, for example `config.Nc3Nf3Ns1`. Each named model holds a complete set of parameters. The config is ordinary Python, so the models can be built in a loop.
+A config file defines a top-level object called `config`, whose attributes are the named models, for example `config.Nc3Nf3Ns1`. Each named model holds a complete set of parameters. The config is ordinary Python. To scan one parameter of any existing model, use `scan` from `scan_helpers.py` (repository root):
 
-`make_scan_list.py` reads the config and writes `scan_list.list`, one line per named model:
+```python
+from model_fcdc_mpi6 import config as base    # any existing config
+from scan_helpers import scan
 
-```text
-configs/<your_config>.py, config.<model name 1>
-configs/<your_config>.py, config.<model name 2>
+point = base.Nc3Nf3Ns1                        # one model of a config with many (skip this for a single-model config)
+config = scan(point, "mmed", [1000, 1500, 2000])        # models mmed1000, mmed1500, mmed2000
+config = scan(point, "rinv", [0.1, 0.3], config=config)  # adds rinv0p1, rinv0p3
 ```
+
+`scan` copies the model, changes only that parameter and names each model after its value. It warns (never stops) when the parameter has no effect on the model, or when parameters that are normally tied to it did not change (for example `scale`, `mq` and `mrho` when you scan `mpi`). In that case, pass `update=` to recompute them, or ignore the warning if only that parameter should change. `make_scan_list.py` then makes one job per model. A config that is a single model gives one line, `config`.
 
 Condor starts one job per line. Each job receives the config file and the model name, and runs:
 
 ```bash
 ./run_model helper -C <config file> -O <model name> --steps all --events <events>
 ```
+
+## Changing parameter values
+
+The values of the parameters are set in one file, `configs/parameter_scan.py`. It takes an existing model and makes "one new model" (aka model independent) for each value of the parameter you scan. All the other parameters keep the value of the base model.
+
+1. **Choose the base model.** Near the top of the file, `point` is the `fcdc` model that is copied (`base.Nc3Nf3Ns1`) and `cms_point` is the CMS model. Change them to any model you want.
+2. **Choose the parameter and its values.** The file has one line for each parameter you can change, starting with `config = scan(...)`. In each line, the name in quotes is the parameter and the list in square brackets holds its values. For example, `config = scan(point, "mmed", [1000, 1500, 2000], config=config)` makes three models, with `mmed` = 1000, 1500 and 2000. Remove the `#` in front of the lines you want. All the active lines are added to the same list of jobs. To scan the same parameter on two models in one file, see "Adding a new model or scan line" below. (`scan` is a function from `scan_helpers.py`, imported at the top of the file; see "How `scan` works" below.)
+3. **Choose whether the tied parameters follow.** Some parameters are normally computed from others (`mq`, `mrho` and `scale` from `mpi`; `gchi` from `Nc` and `Nf`). In the file, `FOLLOW_MASSES` (for mpi and scale) and `FOLLOW_GCHI` (for Nc and Nf) decide this: `True` recomputes them, `False` changes only the parameter you scan.
+4. **Make the list** (from `condor/`):
+   ```bash
+   python3 make_scan_list.py ../../configs/parameter_scan.py
+   ```
+   Check the `[scan]` messages it prints before you submit.
+   
+   
+### Adding a new model or scan line
+
+To scan a model that is not in the file yet:
+
+1. **Import it**, one line near the top of `configs/parameter_scan.py`:
+   ```python
+   from <config file name> import config as my_point
+   ```
+   For a config file with many models, pick one of them by its name. For example, `configs/model_fcdc_mpi6.py` has 21 models:
+   ```python
+   from model_fcdc_mpi6 import config as base
+   my_point = base.Nc3Nf3Ns1
+   ```
+   A config file with a single model (for example `model_cms.py` or `model_snowmass_10.py`) needs no model name.
+
+2. **Add one line** for the parameter you want to scan:
+   ```python
+   config = scan(my_point, "<parameter>", [<values>], config=config, check=True)
+   ```
+
+3. **Add `update=...` if other parameters are tied to the one you scan:**
+
+   | You scan | Add | Models |
+   |---|---|---|
+   | `mpi` | `update=follow_mpi if FOLLOW_MASSES else None` | any (CMS, Snowmass, fcdc) |
+   | `scale` | `update=follow_scale if FOLLOW_MASSES else None` | not CMS (in CMS nothing follows `scale`) |
+   | `Nc` | `update=follow_gchi("Nc") if FOLLOW_GCHI else None` | any, CMS too |
+   | `Nf` | `update=follow_gchi("Nf") if FOLLOW_GCHI else None` | any, CMS too |
+   | any other parameter | nothing | any |
+
+4. **Two lines can't make the same model name.** Each model is named after its parameter and value (for example `mpi10`), and all the lines of the file add their models to the same `config`. If two lines make the same name, `scan` stops with the error `the model name 'mpi10' is already used in this config`. This happens, for example, when a CMS scan and a Snowmass scan both include `mpi` = 10, or when two value lists overlap. To avoid it, give each line a different `label`:
+   ```python
+   config = scan(snowmass_point, "mpi", [4, 10], config=config, label="snow", update=follow_mpi if FOLLOW_MASSES else None)
+   config = scan(cms_point, "mpi", [10, 30], config=config, label="cms", update=follow_mpi if FOLLOW_MASSES else None)
+   ```
+   The models are then named `snow_mpi4`, `snow_mpi10`, `cms_mpi10` and `cms_mpi30`. The label only changes the model's name. The output folders are still named from the parameters, so the label does not appear in them.
+   
+
+### How `scan` works (`scan_helpers.py`)
+
+`scan(base, variable, values)` copies the model `base`, changes one parameter, and adds one named model to a config object for every value. The result is the top-level `config` object that `make_scan_list.py` and `run_model` read. Each model is named after the parameter and its value, for example `Nc3` for `Nc` = 3, and it is reached as `config.Nc3`.
+
+Its attributes are all the parameters of the model: the scanned one with its new value, and all the others copied unchanged from `base`: `config.Nc3.Nc`, `config.Nc3.mmed`, `config.Nc3.pvector`, and so on.
+
+Parameters that depend on others (such as `mq = mpi/2`) are not recomputed unless you say how. The `update` argument is where you say it: a function that sets the new value and recomputes the dependent parameters. Without `update`, only the scanned parameter changes. The `follow_*` functions in `parameter_scan.py` are examples.
+
+`scan()` never stops you from changing a parameter, but it prints a warning (to stderr) when:
+- the parameter has no effect on the Pythia settings of the model (for example `rinv` in the complete `fcdc` model, where `rinv` is calculated from `Nf` and `Ns`), or
+- the parameter drives others (`mpi` and `scale` drive `mpi/scale`, `mq` and `mrho`; `Nc` and `Nf` drive `gchi`) and those did not change in the scan, because the dependent parameters were not recomputed.
+
+It also notes (no warning) when you scan a parameter that is normally computed from others (`mq`, `mrho`, `gchi`). Add `check=False` to a `scan(...)` line to turn the checks off for that line. Only the warnings are hidden; real errors still stop the code.
+
+
 
 ---
 

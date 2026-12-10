@@ -27,6 +27,7 @@ tar -czf "${TARBALL}" \
   --exclude="*.root" \
   --exclude="*.pdf" \
   --exclude="*.png" \
+  --exclude="${REPO}/automation_of_dark_sector_variables/test_downloads" \
   "${REPO}"
 
 echo "[pack] uploading to ${EOS_URL}"
