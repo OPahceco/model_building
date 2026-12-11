@@ -17,4 +17,4 @@ fi
 sed -i '/^[[:space:]]*$/d' scan_list.list   # drop blank lines: HTCondor would turn each into an extra job
 
 source ./settings.sh
-condor_submit automating_jobs.jdl -append "NEV = $1" -append "STORAGE_SERVER = ${STORAGE_SERVER}" -append "STORAGE_PATH = ${STORAGE_PATH}"
+condor_submit "${JDL_FILE}" -append "NEV = $1" -append "STORAGE_SERVER = ${STORAGE_SERVER}" -append "STORAGE_PATH = ${STORAGE_PATH}"

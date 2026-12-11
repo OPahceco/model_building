@@ -321,3 +321,26 @@ __pycache__/
 ```
 
 This folder should mainly contain source code, notebooks, shell scripts, and HTCondor submission files. The master configuration files live in the top-level `configs/` folder.
+    
+---
+    
+    
+    
+## Running on another cluster
+
+The jobs run on HTCondor. The cluster-specific parts are in `condor/settings.sh` and in the job file (`.jdl`) that it names:
+
+| | Fermilab LPC (default) | CERN lxplus |
+|---|---|---|
+| `JDL_FILE` | `automating_jobs.jdl` | `automating_jobs_lxplus.jdl` |
+| `STORAGE_SERVER` | `root://cmseos.fnal.gov` | `root://eosuser.cern.ch` |
+| `STORAGE_PATH` | `/store/user/<user>/model_building` | `/eos/user/<first letter>/<user>/model_building` |
+| Authentication | `voms-proxy-init -voms cms -valid 192:00` | `kinit` (Kerberos) |
+
+To run on lxplus:
+
+1. Clone the repository on lxplus, run `./install.sh` and `source init.sh` as for the LPC.
+2. In `condor/settings.sh`, comment the Fermilab block and uncomment the CERN block.
+3. Run `kinit` instead of the proxy command, then the same steps as in "How to run" (`make_scan_list.py`, `bash pack.sh`, `bash submit_to_cluster.sh 1000`, `condor_q`).
+
+The lxplus file has not been tested on a full scan yet. Other clusters (for example DESY) use other container, authentication and storage settings: copy `automating_jobs.jdl`, adapt it, and set `JDL_FILE` and the storage values in `settings.sh`.
