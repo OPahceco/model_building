@@ -25,11 +25,12 @@ INPUT_DIR="${STORAGE_PATH}/inputs"
 EXCLUDES=(
   --exclude="${REPO}/.git"
   --exclude="${REPO}/logs"
-  --exclude="${REPO}/jobs"
   --exclude="${REPO}/models"
   --exclude="${REPO}/automation_of_dark_sector_variables/condor/logs"
-  --exclude="${REPO}/__pycache__"
-  --exclude="${REPO}/.ipynb_checkpoints"
+  --exclude-vcs
+  --exclude-caches-all
+  --exclude="__pycache__"
+  --exclude=".ipynb_checkpoints"
   --exclude="*.root"
   --exclude="*.pdf"
   --exclude="*.png"
