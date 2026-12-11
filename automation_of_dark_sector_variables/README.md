@@ -289,7 +289,7 @@ The `delphes_card.txt` file stores the Delphes detector-simulation settings, inc
 
 The `events_merged.root` file contains the original Delphes tree information together with the additional FatJet observables from the friend tree. The added observables are written with an `F_` prefix to avoid name collisions with branches already present in the original Delphes tree.
 
-In the job directory (one level above `<model_tag>`), the logs of the job are also saved: gen_j<cluster>.<proc>_*.log (output of the event generation).
+The logs of each step (`log_pythia8.log`, `log_delphes.log`, `log_merge.log`) are inside the `<model_tag>` directory.
 
 All these output files are saved to EOS and are available for later analysis.
 
@@ -339,8 +339,8 @@ The jobs run on HTCondor. The cluster-specific parts are in `condor/settings.sh`
 
 To run on lxplus:
 
-1. Clone the repository on lxplus, run `./install.sh` and `source init.sh` as for the LPC.
+1. Clone the repository on lxplus, run `./install.sh -s https` (lxplus has no SSH key registered with GitHub, so the software is cloned over HTTPS) and `source init.sh`, as for the LPC.
 2. In `condor/settings.sh`, comment the Fermilab block and uncomment the CERN block.
 3. Run `kinit` instead of the proxy command, then the same steps as in "How to run" (`make_scan_list.py`, `bash pack.sh`, `bash submit_to_cluster.sh 1000`, `condor_q`).
 
-The lxplus file has not been tested on a full scan yet. Other clusters (for example DESY) use other container, authentication and storage settings: copy `automating_jobs.jdl`, adapt it, and set `JDL_FILE` and the storage values in `settings.sh`.
+The 2-job scan (`bash submit_to_cluster.sh 5`) was tested on lxplus with these settings. Other clusters (for example DESY) use other container, authentication and storage settings: copy `automating_jobs.jdl`, adapt it, and set `JDL_FILE` and the storage values in `settings.sh`.
